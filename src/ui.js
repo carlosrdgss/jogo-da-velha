@@ -1,5 +1,5 @@
 import { novoEstado, jogar, mensagemStatus } from './jogo.js';
-import { novoPlacar, registrarResultado } from './placar.js';
+import { novoPlacar, registrarResultado, aproveitamento } from './placar.js';
 
 // Liga as regras (jogo.js) ao DOM. Recebe a raiz para poder ser testado com jsdom.
 export function iniciar(raiz = document) {
@@ -30,6 +30,8 @@ export function iniciar(raiz = document) {
     raiz.querySelector('#placar-X').textContent = placar.X;
     raiz.querySelector('#placar-O').textContent = placar.O;
     raiz.querySelector('#placar-empate').textContent = placar.empate;
+    raiz.querySelector('#aprov-X').textContent = aproveitamento(placar, 'X');
+    raiz.querySelector('#aprov-O').textContent = aproveitamento(placar, 'O');
   }
 
   tabuleiroEl.addEventListener('click', (evento) => {
