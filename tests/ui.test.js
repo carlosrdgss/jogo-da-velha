@@ -26,6 +26,14 @@ describe('interface', () => {
     expect(document.querySelectorAll('.vitoria')).toHaveLength(3);
   });
 
+  it('mostra o aproveitamento depois de cada partida', () => {
+    iniciar(document);
+    expect(document.querySelector('#aprov-X').textContent).toBe('0');
+    [0, 3, 1, 4, 2].forEach(clicar);
+    expect(document.querySelector('#aprov-X').textContent).toBe('100');
+    expect(document.querySelector('#aprov-O').textContent).toBe('0');
+  });
+
   it('reinicia mantendo o placar', () => {
     iniciar(document);
     [0, 3, 1, 4, 2].forEach(clicar);
