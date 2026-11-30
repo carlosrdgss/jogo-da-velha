@@ -1,0 +1,54 @@
+# Rollback — PGC seção 6.4
+# Republica em produção o artefato (web-dist.zip) de uma Release anterior, sem
+# alterar a main, e marca essa Release como Latest. Exige aprovação no
+# Environment production. Para voltar à versão oficial, rode de novo com a tag
+# mais recente.
+
+name: Rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag da Release a publicar em produção (ex.: v1.0.0)'
+        required: true
+        type: string
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  rollback:
+    name: rollback
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://carlosrdgss.github.io/jogo-da-velha/
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validar a tag e baixar o artefato da Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          if ! echo "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::Tag inválida: $TAG (esperado vX.Y.Z)"
+            exit 1
+          fi
+          gh release download "$TAG" --pattern web-dist.zip
+      - name: Publicar em produção
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: bash scripts/publicar-pages.sh web-dist.zip producao "rollback: producao volta para $TAG"
+      - name: Marcar a Release como Latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          gh release edit "$TAG" --latest
+          echo "Produção agora está em $TAG (acionado por $GITHUB_ACTOR)."

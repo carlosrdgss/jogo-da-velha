@@ -1,0 +1,131 @@
+# Entrega Contínua — PGC seções 6 e 9
+# merge na main (feat/fix) -> calcula versão SemVer -> build UMA vez -> staging
+# -> aprovação do Líder no Environment production -> produção + tag vX.Y.Z + Release.
+# O mesmo artefato (web-dist.zip) validado em staging vai para produção e fica
+# anexado à Release, para o Rollback poder republicá-lo.
+
+name: CD
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  versao:
+    name: versao
+    runs-on: ubuntu-latest
+    outputs:
+      publicar: ${{ steps.calc.outputs.publicar }}
+      versao: ${{ steps.calc.outputs.versao }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Calcular próxima versão (SemVer a partir do título do PR)
+        id: calc
+        env:
+          MENSAGEM: ${{ github.event.head_commit.message }}
+        run: |
+          TITULO=$(printf '%s\n' "$MENSAGEM" | head -n1)
+          ULTIMA=$(git tag --list 'v*.*.*' --sort=-v:refname | head -n1)
+          echo "Commit: $TITULO"
+          echo "Última versão: ${ULTIMA:-nenhuma}"
+          if echo "$TITULO" | grep -Eq '^[a-z]+(\([^)]*\))?!:' || printf '%s' "$MENSAGEM" | grep -q 'BREAKING CHANGE'; then
+            TIPO=major
+          elif echo "$TITULO" | grep -Eq '^feat(\([^)]*\))?:'; then
+            TIPO=minor
+          elif echo "$TITULO" | grep -Eq '^fix(\([^)]*\))?:'; then
+            TIPO=patch
+          else
+            echo "Não é feat nem fix: nenhuma versão gerada."
+            echo "publicar=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "$ULTIMA" ]; then
+            NOVA=v1.0.0   # primeira baseline do projeto
+          else
+            IFS=. read -r MA MI PA <<< "${ULTIMA#v}"
+            case "$TIPO" in
+              major) NOVA="v$((MA + 1)).0.0" ;;
+              minor) NOVA="v$MA.$((MI + 1)).0" ;;
+              patch) NOVA="v$MA.$MI.$((PA + 1))" ;;
+            esac
+          fi
+          echo "Nova versão: $NOVA ($TIPO)"
+          echo "publicar=true" >> "$GITHUB_OUTPUT"
+          echo "versao=$NOVA" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: build
+    needs: versao
+    if: needs.versao.outputs.publicar == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run test:coverage
+      - name: Build com a versão embutida
+        env:
+          VITE_APP_VERSION: ${{ needs.versao.outputs.versao }}
+        run: npm run build
+      - name: Empacotar artefato
+        run: cd dist && zip -qr ../web-dist.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: web-dist.zip
+          retention-days: 30
+
+  staging:
+    name: staging
+    needs: [versao, build]
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: https://carlosrdgss.github.io/jogo-da-velha/staging/
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+      - name: Publicar em staging
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSAO: ${{ needs.versao.outputs.versao }}
+        run: bash scripts/publicar-pages.sh web-dist.zip staging "staging: $VERSAO"
+
+  producao:
+    name: producao
+    needs: [versao, staging]
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://carlosrdgss.github.io/jogo-da-velha/
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+      - name: Publicar em produção
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSAO: ${{ needs.versao.outputs.versao }}
+        run: bash scripts/publicar-pages.sh web-dist.zip producao "producao: $VERSAO"
+      - name: Criar tag e Release (baseline — PGC 9)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSAO: ${{ needs.versao.outputs.versao }}
+        run: |
+          gh release create "$VERSAO" web-dist.zip \
+            --target "$GITHUB_SHA" --title "$VERSAO" --generate-notes --latest
