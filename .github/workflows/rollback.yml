@@ -44,7 +44,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
-        run: bash scripts/publicar-pages.sh web-dist.zip producao "rollback: producao volta para $TAG"
+        run: |
+          bash scripts/publicar-pages.sh web-dist.zip producao "rollback: producao volta para $TAG"
       - name: Marcar a Release como Latest
         env:
           GH_TOKEN: ${{ github.token }}

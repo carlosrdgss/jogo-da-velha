@@ -103,7 +103,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSAO: ${{ needs.versao.outputs.versao }}
-        run: bash scripts/publicar-pages.sh web-dist.zip staging "staging: $VERSAO"
+        run: |
+          bash scripts/publicar-pages.sh web-dist.zip staging "staging: $VERSAO"
 
   producao:
     name: producao
@@ -121,7 +122,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSAO: ${{ needs.versao.outputs.versao }}
-        run: bash scripts/publicar-pages.sh web-dist.zip producao "producao: $VERSAO"
+        run: |
+          bash scripts/publicar-pages.sh web-dist.zip producao "producao: $VERSAO"
       - name: Criar tag e Release (baseline — PGC 9)
         env:
           GH_TOKEN: ${{ github.token }}
